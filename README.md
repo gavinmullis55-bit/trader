@@ -73,6 +73,61 @@ fees, the realistic version is about breakeven and the instant version makes abo
 +1.4¢ per contract. Kalshi's fee then takes that away. Trading the same contracts
 through Coinbase adds a broker fee on top of Kalshi's.
 
+## Perps trend bot (shorting BTC)
+
+Kalshi also lists perpetual futures, so you can short BTC directly with
+`KXBTCPERP` (one contract is 0.0001 BTC). `python -m kalshi_bot trend` runs a
+daily trend-following rule on it.
+
+**The rule.** It averages the direction of BTC's 20, 60 and 120-day returns, a
+standard time-series-momentum signal. I chose it before testing and haven't fitted
+it to the results. There are two modes:
+
+- `--mode short` is short when the trend is down and flat otherwise.
+- `--mode longshort` (the default) is long in uptrends and short in downtrends.
+
+**Size and orders.** The position is at most 1× the account's equity, so there is
+no leverage, and it is capped at $1,000 of BTC by `PERP_MAX_NOTIONAL` in
+`config.py`. Orders are immediate-or-cancel limits 0.2% through the best price, and
+closing orders are reduce-only.
+
+**Backtest.** `python -m kalshi_bot trend-backtest` uses Coinbase BTC daily closes
+and Kalshi's real funding since the 3 June 2026 launch (assumed zero before). It
+charges 0.17% per trade: an assumed 0.12% taker fee plus 0.05% slippage.
+
+| From | Buy and hold BTC | Short or flat | Long or short |
+|---|---|---|---|
+| 2016 (CAGR / max drawdown) | 52.9% / −84% | −5.2% / −75% | 56.3% / −53% |
+| 2021 | 7.7% / −77% | −5.2% / −61% | 17.5% / −49% |
+| 3 Jun 2026 (total) | −29% | +25% | +23% |
+
+What this says:
+
+- **Short or flat** made money only in falling years: 2018, and 2026 since the
+  perp launched. Over ten years it lost money. A short-only bot is a bet that BTC
+  keeps falling.
+- **Long or short** beat holding BTC with smaller drawdowns. Its edge from 2021 is
+  modest (Sharpe 0.58), and it still fell about 50% at its worst.
+- **Funding:** charging longs about 11% a year in funding before June 2026 barely
+  changes the result (16.6% CAGR from 2021).
+- **Costs:** doubling trading costs cuts the 2021-on CAGR to 7.9%.
+
+**Unverified assumptions.**
+
+- The 0.12% fee is from third-party sources; Kalshi's own fee endpoint requires a
+  logged-in key.
+- Perps on production are rolling out to members gradually; `GET /margin/enabled`
+  tells you whether your account has them.
+
+**Running it.** Run it once a day shortly after 00:00 UTC, for example from cron:
+
+```
+python -m kalshi_bot trend                  # dry run: prints today's target and orders
+python -m kalshi_bot trend --demo           # demo exchange (KXBTCPERP1), fake money
+python -m kalshi_bot trend --live           # real money
+python -m kalshi_bot trend --mode short     # short-or-flat instead
+```
+
 ## Usage
 
 ```
@@ -103,3 +158,5 @@ Every signal is appended to `logs/trades.csv`.
 - `kalshi_bot/model.py`: volatility, probability, fee and the buy decision
 - `kalshi_bot/bot.py`: live loop and risk limits
 - `kalshi_bot/history.py`, `kalshi_bot/backtest.py`: historical data and simulation
+- `kalshi_bot/perps.py`: perpetual futures (margin) API client
+- `kalshi_bot/trend.py`, `kalshi_bot/trend_bot.py`: trend signal, backtest, order planning and the daily run

@@ -34,3 +34,8 @@ MAX_CONTRACTS_PER_MARKET = 30
 MAX_RISK_PER_EVENT = 50.0   # dollars at risk across one hour's markets
 MAX_DAILY_LOSS = 100.0      # stop trading for the day after losing this much
 POLL_SECONDS = 15
+
+# Perps trend bot
+PERP_TICKER = {"prod": "KXBTCPERP", "demo": "KXBTCPERP1"}
+PERP_MAX_NOTIONAL = 1000.0  # dollars of BTC exposure, whatever the account size
+PERP_LIMIT_SLIPPAGE = 0.002 # IOC limit this far through the touch (0.2%)

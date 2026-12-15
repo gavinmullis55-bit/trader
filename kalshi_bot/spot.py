@@ -49,3 +49,17 @@ def minute_closes(start: datetime, end: datetime) -> pd.Series:
 def recent_minutes(minutes: int) -> pd.Series:
     end = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     return minute_closes(end - pd.Timedelta(minutes=minutes), end)
+
+
+def daily_closes(start: datetime, end: datetime) -> pd.Series:
+    """Daily BTC-USD closes, indexed by the UTC day the candle covers (close at the end of that day)."""
+    rows, cursor = [], start
+    while cursor < end:
+        chunk_end = min(cursor + pd.Timedelta(days=299), end)
+        rows += _get("/candles", granularity=86400, start=cursor.isoformat(), end=chunk_end.isoformat())
+        cursor = chunk_end
+        time.sleep(0.2)
+    frame = pd.DataFrame(rows, columns=["time", "low", "high", "open", "close", "volume"])
+    frame = frame.drop_duplicates("time").sort_values("time")
+    index = pd.to_datetime(frame["time"], unit="s", utc=True).dt.tz_localize(None)
+    return pd.Series(frame["close"].to_numpy(float), index=index, name="btc")

@@ -53,6 +53,45 @@ def cmd_run(args) -> None:
         Bot(Kalshi(), trade=False, market=args.market).run()
 
 
+def cmd_trend_backtest(args) -> None:
+    from datetime import datetime, timezone
+
+    import pandas as pd
+
+    from . import spot, trend
+    from .perps import Perps
+
+    now = datetime.now(timezone.utc)
+    closes = spot.daily_closes(datetime(2015, 7, 21, tzinfo=timezone.utc), now)
+    closes = closes[closes.index < pd.Timestamp(now).tz_convert(None).normalize()]
+    public = Perps("https://api.elections.kalshi.com/trade-api/v2")
+    rates = pd.DataFrame(public.funding_history(config.PERP_TICKER["prod"], int(datetime(2026, 5, 1).timestamp()),
+                                                int(now.timestamp())))
+    rates["day"] = pd.to_datetime(rates["funding_time"]).dt.tz_localize(None).dt.normalize()
+    funding = rates.groupby("day")["funding_rate"].sum()
+    print(f"BTC daily closes {closes.index[0].date()} to {closes.index[-1].date()}; Kalshi funding from "
+          f"{funding.index[0].date()} (zero assumed before); costs {trend.TAKER_FEE + trend.SLIPPAGE:.2%} per side")
+    for start in args.starts:
+        print(f"\nFrom {start}:{'CAGR':>22}{'Total':>10}{'Vol':>8}{'Sharpe':>8}{'MaxDD':>9}")
+        hold = closes[closes.index >= start]
+        curves = {"Buy and hold BTC": hold / hold.iloc[0]}
+        for mode, name in (("short", "Short or flat"), ("longshort", "Long or short")):
+            eq = trend.backtest(closes, mode, funding=funding)["equity"]
+            eq = eq[eq.index >= start]
+            curves[name] = eq / eq.iloc[0]
+        for name, eq in curves.items():
+            s = trend.stats(eq)
+            print(f"  {name:20}{s['cagr']:9.1%}{s['total']:10.0%}{s['vol']:8.1%}{s['sharpe']:8.2f}{s['max_dd']:9.1%}")
+
+
+def cmd_trend_run(args) -> None:
+    from .trend_bot import run_once
+
+    if args.live and args.demo:
+        raise SystemExit("Pick one of --demo and --live.")
+    run_once(args.mode, demo=args.demo, trade=args.live or args.demo, dry_equity=args.equity)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="kalshi_bot", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -69,6 +108,18 @@ def main() -> None:
     p.add_argument("--demo", action="store_true", help="trade on Kalshi's demo exchange (fake money)")
     p.add_argument("--live", action="store_true", help="trade real money")
     p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("trend-backtest", help="backtest the BTC perp trend strategies")
+    p.add_argument("--starts", nargs="+", default=["2016-01-01", "2021-01-01", "2026-06-03"])
+    p.set_defaults(func=cmd_trend_backtest)
+
+    p = sub.add_parser("trend", help="move the Kalshi BTC perp position to today's trend target (run daily)")
+    p.add_argument("--mode", choices=["longshort", "short"], default="longshort",
+                   help="longshort: long in uptrends, short in downtrends; short: short or flat")
+    p.add_argument("--demo", action="store_true", help="Kalshi demo exchange (fake money)")
+    p.add_argument("--live", action="store_true", help="real money")
+    p.add_argument("--equity", type=float, default=1000.0, help="equity to assume in a dry run")
+    p.set_defaults(func=cmd_trend_run)
 
     args = parser.parse_args()
     args.func(args)

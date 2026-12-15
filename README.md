@@ -1,76 +1,82 @@
-# trader
+# kalshi_bot
 
-A small trading bot that runs a monthly ETF momentum rotation, with a backtester
-and an Alpaca executor. It trades on a paper (simulated money) account unless you
-deliberately point it at a real one.
+A trading bot for Kalshi's hourly Bitcoin markets ("Bitcoin price above $X at 3pm?",
+series `KXBTCD`), with a backtester that replays real recorded Kalshi quotes.
 
-**No strategy is guaranteed to make money, and this one can lose it.** Read the
-backtest section before putting real money behind it.
+**In its backtest this strategy loses money. Do not run it with real money as is.**
+The numbers are below.
 
-## The strategy
+## How it works
 
-Once a month the bot ranks ten ETFs covering US, international and emerging-market
-stocks, real estate, gold, commodities and Treasuries by their average 3, 6 and
-12-month return. It holds the top three in equal weight. An ETF only gets its slot
-if it is also beating short-term Treasuries (SHY); otherwise that third of the
-portfolio waits in SHY. The parameters are in `trader/config.py`.
+Every 15 seconds the bot:
 
-## Backtest
+1. Finds the current hour's event and the strikes within $800 of BTC's price.
+2. Estimates BTC volatility from the last three hours of Coinbase one-minute prices.
+3. Computes the probability that BTC settles above each strike. Kalshi settles on
+   the 60-second average of the CF Benchmarks index just before the hour.
+4. Buys YES or NO when that probability beats the ask by more than the taker fee
+   (7% × price × (1 − price)) plus a 4¢ margin.
+5. Places immediate-or-cancel orders, sized by book depth and risk limits, and
+   holds them to settlement.
 
-`python -m trader backtest`, run on 2026-12-15 with dividend-adjusted Yahoo Finance
-prices and 5 bps of cost on every dollar traded:
+Risk limits are in `kalshi_bot/config.py`: 10 contracts per order, 30 per market,
+$50 at risk per hour, and a stop for the rest of the UTC day after a $100 loss.
 
-| 2002-04 to 2026-12 | CAGR | Volatility | Sharpe | Max drawdown | Worst year |
-|---|---|---|---|---|---|
-| Momentum bot | 8.8% | 14.9% | 0.64 | -32.4% | -7.7% |
-| SPY buy & hold | 9.5% | 19.0% | 0.58 | -55.2% | -36.8% |
-| 60/40 SPY/IEF | 7.4% | 10.7% | 0.73 | -32.6% | -18.0% |
+## Backtest results
 
-| 2016-01 to 2026-12 | CAGR | Volatility | Sharpe | Max drawdown | Worst year |
-|---|---|---|---|---|---|
-| Momentum bot | 8.6% | 14.0% | 0.67 | -20.3% | -7.7% |
-| SPY buy & hold | 13.8% | 17.8% | 0.82 | -33.7% | -18.2% |
-| 60/40 SPY/IEF | 8.9% | 10.5% | 0.86 | -21.3% | -16.7% |
+`python -m kalshi_bot backtest` covers 492 settled hours from 24 Nov to 15 Dec 2026:
+8,092 markets and 481,218 market-minutes of Kalshi best bid/ask, scored against the
+real settlements. Each trade buys at the quoted ask when the model sees an edge.
 
-What this says:
+| Setting | Contracts | Realized per contract | P&L over 20.5 days |
+|---|---|---|---|
+| Realistic (bot sees BTC 1 minute late), 4¢ min edge | 69,173 | −1.8¢ | −$1,233 |
+| Realistic, 10¢ min edge | 55,577 | −1.7¢ | −$936 |
+| Optimistic (bot sees BTC instantly), 4¢ min edge | 62,838 | −3.0¢ | −$1,906 |
 
-- Over the full period the bot earned slightly less than holding SPY, with much
-  smaller losses in 2008 and 2022.
-- Over the last eleven years it trailed SPY by about 5 points a year and roughly
-  matched a 60/40 portfolio, with a similar drawdown.
-- It turns the portfolio over about three times a year. In a taxable account those
-  are short-term gains, which the backtest does not deduct.
-- The backtest spends roughly its first year in cash while the lookback window fills.
+On paper the model expected +7¢ per contract; it realized −1.8¢. The gap is the
+model being wrong, not the market. On the same market-minutes, the market's mid
+price predicted the outcome better than the model (Brier score 0.1506 vs 0.1569;
+lower is better).
+
+Other things checked:
+
+- **Price source:** Coinbase tracks the settlement index closely (median gap $3,
+  typical gap about $24), so that mismatch isn't the cause.
+- **Volatility scaling:** scaling the estimate from 0.6× to 1.2× never beat the
+  market's own accuracy. The best P&L (+$308 at 0.7×) was picked after seeing the
+  results and is indistinguishable from luck (t = +0.7).
+
+The current markets are priced about as well as a textbook model can price them, and
+they're too efficient for this approach to beat after fees. Making money here would
+need something the market doesn't already have: faster data, a better volatility
+forecast, or earning the spread as a market maker instead of paying it.
 
 ## Usage
 
 ```
 pip install -r requirements.txt
-python -m pytest                   # tests
-python -m trader backtest          # history, optionally --start 2016-01-01
-python -m trader signal            # what the strategy wants to hold now
+python -m pytest                       # tests
+python -m kalshi_bot backtest          # downloads ~3 weeks of history on first run (about 10-60 min)
+python -m kalshi_bot run               # dry run on live prices: prints trades, places none, needs no keys
 ```
 
-To trade, create a free account at alpaca.markets, generate **paper** API keys, then:
+Trading needs an API key. On Kalshi go to Account & security → API Keys, create a
+key, and save the private key file. Then:
 
 ```
-export ALPACA_API_KEY=...
-export ALPACA_SECRET_KEY=...
-python -m trader rebalance             # dry run: prints the orders
-python -m trader rebalance --execute   # places them on the paper account
+export KALSHI_API_KEY_ID=...
+export KALSHI_PRIVATE_KEY_PATH=~/kalshi-key.pem
+python -m kalshi_bot run --demo        # Kalshi's demo exchange, fake money (needs demo keys from demo.kalshi.co)
+python -m kalshi_bot run --live        # real money
 ```
 
-`rebalance` can be run any day. The signal only changes at month end and positions
-within 5% of target are left alone, so most runs do nothing. It only touches the
-eleven ETFs in its universe, only trades while the market is open, and refuses to
-run while other orders are open.
+Every signal is appended to `logs/trades.csv`.
 
-The included GitHub Actions workflow runs `rebalance --execute` every weekday once
-you add `ALPACA_API_KEY` and `ALPACA_SECRET_KEY` as repository secrets. Without
-them it skips.
+## Layout
 
-### Real money
-
-Set `ALPACA_BASE_URL=https://api.alpaca.markets` with live keys and pass
-`--execute --live`. Without `--live` the bot refuses to place orders on a
-real-money account.
+- `kalshi_bot/kalshi.py`: API client (request signing, market data, V2 orders, positions)
+- `kalshi_bot/spot.py`: Coinbase BTC-USD prices
+- `kalshi_bot/model.py`: volatility, probability, fee and the buy decision
+- `kalshi_bot/bot.py`: live loop and risk limits
+- `kalshi_bot/history.py`, `kalshi_bot/backtest.py`: historical data and simulation

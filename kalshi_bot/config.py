@@ -1,7 +1,16 @@
 """All tunable numbers in one place."""
 
-SERIES = "KXBTCD"           # Kalshi "Bitcoin price above/below", one event per hour
-STRIKE_STEP = 100.0         # strikes are every $100, tickers end in -T{strike - 0.01}
+# The two Bitcoin series the bot can trade. Both settle on the 60-second average
+# of the CF Benchmarks BRTI index just before the close.
+MARKETS = {
+    # "Bitcoin price above $X at 3pm?": ~190 strikes every $100, one event per hour.
+    "hourly": {"series": "KXBTCD", "minutes": 60, "min_left": 3, "max_left": 55},
+    # "BTC up or down in 15 minutes?": one market per window; the strike is the
+    # previous window's settlement, i.e. the opening price.
+    "15m": {"series": "KXBTC15M", "minutes": 15, "min_left": 1, "max_left": 14},
+}
+STRIKE_STEP = 100.0         # hourly strikes are every $100, tickers end in -T{strike - 0.01}
+SERIES = MARKETS["hourly"]["series"]
 
 # Fees. Kalshi's quadratic fee: rate * contracts * price * (1 - price).
 # Takers pay 0.07; makers pay a quarter of that. Verify against kalshi.com/fee-schedule.
@@ -18,8 +27,6 @@ SETTLE_WINDOW_MIN = 1.0     # settlement is a 60-second average of the index
 MIN_EDGE = 0.04             # required (model prob - price - fee), in dollars per contract
 MIN_PRICE = 0.08            # skip long shots and near-certainties: model error dominates there
 MAX_PRICE = 0.92
-MIN_MINUTES_LEFT = 3        # stop opening positions this close to settlement
-MAX_MINUTES_LEFT = 55
 
 # Risk limits (live)
 CONTRACTS_PER_ORDER = 10

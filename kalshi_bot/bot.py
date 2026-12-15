@@ -41,6 +41,7 @@ def order_size(sig: Signal, available: float, held: float, event_risk: float,
 class Bot:
     client: Kalshi
     trade: bool                         # False: print what it would do, place nothing
+    market: str = "hourly"              # a key of config.MARKETS
     closes: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     day: str = ""
     day_start_value: float | None = None
@@ -49,7 +50,7 @@ class Bot:
 
     def run(self) -> None:
         mode = ("DEMO" if self.client.is_demo else "LIVE") if self.trade else "DRY RUN"
-        print(f"[{mode}] trading {config.SERIES}; Ctrl-C to stop")
+        print(f"[{mode}] trading {self.spec['series']}; Ctrl-C to stop")
         while True:
             try:
                 self.step()
@@ -65,7 +66,7 @@ class Bot:
         if event is None:
             return
         minutes_left = (pd.Timestamp(event["strike_date"]) - now).total_seconds() / 60
-        if not config.MIN_MINUTES_LEFT <= minutes_left <= config.MAX_MINUTES_LEFT:
+        if not self.spec["min_left"] <= minutes_left <= self.spec["max_left"]:
             return
 
         self._refresh_closes(now)
@@ -78,7 +79,8 @@ class Bot:
                    if m.get("status") in ("active", "open")
                    and abs(float(m["floor_strike"]) - btc) <= 8 * config.STRIKE_STEP]
         for m in markets:
-            strike = float(m["floor_strike"]) + 0.01
+            # "greater" strikes read "above 44399.99"; "greater_or_equal" are exact.
+            strike = float(m["floor_strike"]) + (0.01 if m.get("strike_type") == "greater" else 0.0)
             prob = prob_above(btc, strike, minutes_left, vol)
             listed = decide(prob, _f(m.get("yes_bid_dollars")), _f(m.get("yes_ask_dollars")))
             if listed is None:
@@ -108,8 +110,12 @@ class Bot:
             event_risk += filled * (sig.price + taker_fee(sig.price))
             _log(now, m["ticker"], btc, vol, minutes_left, sig, count, filled, self.trade)
 
+    @property
+    def spec(self) -> dict:
+        return config.MARKETS[self.market]
+
     def _current_event(self, now: datetime) -> dict | None:
-        events = [e for e in self.client.open_events(config.SERIES) if pd.Timestamp(e["strike_date"]) > now]
+        events = [e for e in self.client.open_events(self.spec["series"]) if pd.Timestamp(e["strike_date"]) > now]
         return min(events, key=lambda e: e["strike_date"], default=None)
 
     def _refresh_closes(self, now: datetime) -> None:

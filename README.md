@@ -1,9 +1,14 @@
 # kalshi_bot
 
-A trading bot for Kalshi's hourly Bitcoin markets ("Bitcoin price above $X at 3pm?",
-series `KXBTCD`), with a backtester that replays real recorded Kalshi quotes.
+A trading bot for Kalshi's Bitcoin markets, with a backtester that replays real
+recorded Kalshi quotes. It trades two series, chosen with `--market`:
 
-**In its backtest this strategy loses money. Do not run it with real money as is.**
+- `hourly` (`KXBTCD`): "Bitcoin price above $X at 3pm?", about 190 strikes every $100.
+- `15m` (`KXBTC15M`): "BTC up or down in the next 15 minutes?", one market per
+  window, struck at the opening price.
+
+**In its backtests this strategy loses money on both series. Do not run it with
+real money as is.**
 The numbers are below.
 
 ## How it works
@@ -52,13 +57,31 @@ they're too efficient for this approach to beat after fees. Making money here wo
 need something the market doesn't already have: faster data, a better volatility
 forecast, or earning the spread as a market maker instead of paying it.
 
+## 15-minute backtest
+
+`python -m kalshi_bot backtest --market 15m --days 58` covers 5,504 settled windows
+from 18 Oct to 15 Dec 2026.
+
+| Setting, 4¢ min edge | Contracts | Realized per contract | P&L over 57 days |
+|---|---|---|---|
+| Realistic (bot sees BTC 1 minute late) | 146,540 | −1.6¢ | −$2,408 |
+| Optimistic (bot sees BTC instantly) | 80,430 | −0.2¢ | −$126 |
+
+The market's mid price beat the model again (Brier score 0.1907 vs 0.2104 with the
+1-minute delay, and 0.1931 instantly). In these markets speed matters most: before
+fees, the realistic version is about breakeven and the instant version makes about
++1.4¢ per contract. Kalshi's fee then takes that away. Trading the same contracts
+through Coinbase adds a broker fee on top of Kalshi's.
+
 ## Usage
 
 ```
 pip install -r requirements.txt
 python -m pytest                       # tests
 python -m kalshi_bot backtest          # downloads ~3 weeks of history on first run (about 10-60 min)
+python -m kalshi_bot backtest --market 15m --days 58
 python -m kalshi_bot run               # dry run on live prices: prints trades, places none, needs no keys
+python -m kalshi_bot run --market 15m  # same for the 15-minute markets
 ```
 
 Trading needs an API key. On Kalshi go to Account & security → API Keys, create a

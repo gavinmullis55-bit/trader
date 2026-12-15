@@ -20,7 +20,7 @@ def settled_events(client: Kalshi, start: datetime, end: datetime) -> list[dict]
     """Settled events whose settlement time falls in [start, end), oldest first."""
     out, cursor = [], None
     while True:
-        page = client.events(config.SERIES, status="settled", limit=200, cursor=cursor)
+        page = client.events(config.MARKETS["hourly"]["series"], status="settled", limit=200, cursor=cursor)
         for e in page["events"]:
             t = pd.Timestamp(e["strike_date"])
             if start <= t < end:
@@ -86,6 +86,79 @@ def btc_minutes(start: datetime, end: datetime) -> pd.Series:
     return have[(have.index >= start) & (have.index <= end)]
 
 
+def load_15m(days: int, end: datetime | None = None) -> tuple[pd.DataFrame, pd.Series]:
+    """Same output as `load`, for the 15-minute up/down series (one market per window)."""
+    spec = config.MARKETS["15m"]
+    end = end or datetime.now(timezone.utc)
+    start = end - pd.Timedelta(days=days)
+    btc = btc_minutes(start - pd.Timedelta(minutes=config.VOL_LOOKBACK_MIN + 60), end)
+    client = Kalshi()
+    path = CACHE / "15m.json"
+    cache = json.loads(path.read_text()) if path.exists() else {}
+
+    markets, cursor = [], None
+    while True:
+        page = client.series_markets(spec["series"], "settled", cursor=cursor,
+                                     min_close_ts=int(start.timestamp()))
+        markets += [m for m in page["markets"] if m.get("expiration_value") not in (None, "")]
+        cursor = page.get("cursor")
+        if not cursor or not page["markets"]:
+            break
+        time.sleep(0.3)
+    markets = sorted({m["ticker"]: m for m in markets}.values(), key=lambda m: m["close_time"])
+    todo = [m for m in markets if m["ticker"] not in cache]
+    print(f"{len(markets)} settled {spec['series']} markets, {len(todo)} to download", file=sys.stderr)
+
+    batch = 25  # the request is charged tickers x minutes spanned, capped at 10,000
+    for i in range(0, len(todo), batch):
+        group = todo[i:i + batch]
+        t0 = int(pd.Timestamp(group[0]["open_time"]).timestamp())
+        t1 = int(pd.Timestamp(group[-1]["close_time"]).timestamp())
+        span = (t1 - t0) // 60
+        if span * len(group) > 10_000:   # a gap in the listing; fall back to one at a time
+            parts = [[m] for m in group]
+        else:
+            parts = [group]
+        for part in parts:
+            a = int(pd.Timestamp(part[0]["open_time"]).timestamp())
+            b = int(pd.Timestamp(part[-1]["close_time"]).timestamp())
+            try:
+                candles = client.candlesticks([m["ticker"] for m in part], a, b)
+            except KalshiError as exc:
+                print(f"  skip {part[0]['ticker']}..: {exc}", file=sys.stderr)
+                continue
+            for m in part:
+                lo = pd.Timestamp(m["open_time"]).timestamp()
+                hi = pd.Timestamp(m["close_time"]).timestamp()
+                cache[m["ticker"]] = {
+                    "strike": float(m["floor_strike"]), "settle_value": float(m["expiration_value"]),
+                    "close": m["close_time"], "yes_won": m["result"] == "yes",
+                    "candles": [_compact(c) for c in candles.get(m["ticker"], []) if lo < c["end_period_ts"] <= hi],
+                }
+            time.sleep(0.3)
+        if i // batch % 20 == 0:
+            print(f"  {i + len(group)}/{len(todo)}", file=sys.stderr)
+            CACHE.mkdir(exist_ok=True)
+            path.write_text(json.dumps(cache))
+    CACHE.mkdir(exist_ok=True)
+    path.write_text(json.dumps(cache))
+
+    rows = []
+    for m in markets:
+        rec = cache.get(m["ticker"])
+        if not rec:
+            continue
+        close = pd.Timestamp(rec["close"])
+        for ts, bid, ask, vol in rec["candles"]:
+            rows.append((m["ticker"], m["ticker"], rec["strike"], ts, bid, ask, vol, rec["settle_value"],
+                         close, rec["yes_won"]))
+    frame = pd.DataFrame(rows, columns=["event", "ticker", "strike", "ts", "yes_bid", "yes_ask", "volume",
+                                        "settle_value", "close", "yes_won"])
+    frame["ts"] = pd.to_datetime(frame["ts"], unit="s", utc=True)
+    frame["minutes_left"] = (frame["close"] - frame["ts"]).dt.total_seconds() / 60
+    return frame, btc
+
+
 def load(days: int, end: datetime | None = None) -> tuple[pd.DataFrame, pd.Series]:
     """Quotes for every near-the-money market of the last `days` days, plus BTC minutes.
 
@@ -97,7 +170,7 @@ def load(days: int, end: datetime | None = None) -> tuple[pd.DataFrame, pd.Serie
     btc = btc_minutes(start - pd.Timedelta(minutes=config.VOL_LOOKBACK_MIN + 60), end)
     client = Kalshi()
     events = settled_events(client, start, end)
-    print(f"{len(events)} settled {config.SERIES} events", file=sys.stderr)
+    print(f"{len(events)} settled {config.MARKETS["hourly"]["series"]} events", file=sys.stderr)
     rows = []
     for i, e in enumerate(events):
         cached = (CACHE / "events" / f"{e['event']}.json").exists()

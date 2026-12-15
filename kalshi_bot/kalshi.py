@@ -87,6 +87,11 @@ class Kalshi:
     def open_events(self, series: str) -> list[dict]:
         return self.events(series, status="open")["events"]
 
+    def series_markets(self, series: str, status: str, limit: int = 1000, cursor: str | None = None,
+                       min_close_ts: int | None = None):
+        return self.get("/markets", series_ticker=series, status=status, limit=limit, cursor=cursor,
+                        min_close_ts=min_close_ts)
+
     def markets(self, event_ticker: str, limit: int = 1000) -> list[dict]:
         return self.get("/markets", event_ticker=event_ticker, limit=limit)["markets"]
 

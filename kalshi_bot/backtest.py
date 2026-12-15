@@ -25,6 +25,8 @@ class Params:
     contracts: int = config.CONTRACTS_PER_ORDER
     max_per_market: int = config.MAX_CONTRACTS_PER_MARKET
     max_risk_per_event: float = config.MAX_RISK_PER_EVENT
+    min_left: float = config.MARKETS["hourly"]["min_left"]
+    max_left: float = config.MARKETS["hourly"]["max_left"]
 
 
 def vol_by_minute(btc: pd.Series, mult: float) -> pd.Series:
@@ -48,7 +50,7 @@ def add_model(quotes: pd.DataFrame, btc: pd.Series, lag: int, vol_mult: float) -
 
 def simulate(q: pd.DataFrame, p: Params) -> pd.DataFrame:
     """Returns one row per simulated fill."""
-    window = q[(q["minutes_left"] >= config.MIN_MINUTES_LEFT) & (q["minutes_left"] <= config.MAX_MINUTES_LEFT)]
+    window = q[(q["minutes_left"] >= p.min_left) & (q["minutes_left"] <= p.max_left)]
     window = window.sort_values(["event", "ts"])
     fills = []
     for event, rows in window.groupby("event", sort=False):
@@ -78,9 +80,9 @@ def simulate(q: pd.DataFrame, p: Params) -> pd.DataFrame:
                                         "prob", "edge", "count", "cost", "pnl"])
 
 
-def calibration(q: pd.DataFrame) -> pd.DataFrame:
+def calibration(q: pd.DataFrame, min_left: float, max_left: float) -> pd.DataFrame:
     """Brier score of the model vs the market's own mid price, on the same market-minutes."""
-    w = q[(q["minutes_left"] >= config.MIN_MINUTES_LEFT) & (q["minutes_left"] <= config.MAX_MINUTES_LEFT)]
+    w = q[(q["minutes_left"] >= min_left) & (q["minutes_left"] <= max_left)]
     w = w.dropna(subset=["yes_bid", "yes_ask"])
     w = w[(w["yes_bid"] > 0) & (w["yes_ask"] < 1)]
     mid = (w["yes_bid"] + w["yes_ask"]) / 2

@@ -131,3 +131,12 @@ def test_simulate_scores_against_settlement_and_caps_size():
 def test_simulate_uses_only_the_trading_window():
     fills = backtest.simulate(make_hour(0.8, 0.5, won=True), backtest.Params(contracts=1, max_per_market=999))
     assert fills["minutes_left"].min() >= 3 and fills["minutes_left"].max() <= 55
+
+
+def test_simulate_window_follows_market_spec():
+    from kalshi_bot import config
+    spec = config.MARKETS["15m"]
+    hour = make_hour(0.8, 0.5, won=True)
+    p = backtest.Params(contracts=1, max_per_market=999, min_left=spec["min_left"], max_left=spec["max_left"])
+    fills = backtest.simulate(hour, p)
+    assert fills["minutes_left"].min() >= 1 and fills["minutes_left"].max() <= 14

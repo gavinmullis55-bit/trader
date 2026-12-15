@@ -105,14 +105,16 @@ PORTFOLIO = ("BTC", "ETH")   # the two most liquid Kalshi perps by open interest
 VOL_TARGET = 0.30            # each coin's position aims for 30% annualized volatility
 VOL_WINDOW = 30              # days of returns used to estimate volatility
 WEIGHT_STEP = 0.1            # trade in 10% steps to limit churn
+RISK_MULT = 2.0              # positions are 2x the 30%-vol size: ~2x the returns and ~2x the drawdowns
 
 
-def coin_weight(closes: pd.Series, vol_target: float = VOL_TARGET) -> pd.Series:
-    """Signed fraction of this coin's capital to hold, from data up to each day's close."""
+def coin_weight(closes: pd.Series, vol_target: float = VOL_TARGET, risk_mult: float = RISK_MULT) -> pd.Series:
+    """Signed fraction of this coin's capital to hold, from data up to each day's close.
+    The 1x size is capped at the coin's capital; risk_mult then scales it (2.0 = up to 2x leverage)."""
     score = signal(closes).fillna(0.0)
     vol = closes.pct_change().rolling(VOL_WINDOW).std() * math.sqrt(365)
     w = (score * vol_target / vol).clip(-1, 1).fillna(0.0)
-    return (w / WEIGHT_STEP).round() * WEIGHT_STEP
+    return (w / WEIGHT_STEP).round() * WEIGHT_STEP * risk_mult
 
 
 def portfolio_backtest(closes: dict[str, pd.Series], funding: dict[str, pd.Series] | None = None,

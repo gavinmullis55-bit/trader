@@ -12,8 +12,9 @@ with half the account in each:
 - **Direction:** the average sign of each coin's 20, 60 and 120-day returns, so it
   is long in uptrends and short in downtrends.
 - **Size:** scaled so each position aims for 30% annualized volatility
-  (30-day realized), never more than 1× that coin's half of the account (no
-  leverage), in 10% steps.
+  (30-day realized), capped at 1× that coin's half of the account, in 10% steps,
+  then **doubled** (`RISK_MULT = 2.0` in `trend.py`): up to 2× leverage, on average
+  about 0.7× the account in total.
 - **Orders:** immediate-or-cancel limits 0.2% through the best price; flips close
   first with reduce-only orders. Each coin is capped at `PERP_MAX_NOTIONAL` ($1,000
   by default).
@@ -22,12 +23,14 @@ with half the account in each:
 
 | Test | Result |
 |---|---|
-| Backtest 2018–2026 (Coinbase prices) | +22.8%/yr, Sharpe 0.98, worst fall −28%, one losing year (2022: −4%, while BTC fell 64%) |
+| Backtest 2018–2026 (Coinbase prices), 2× risk (as run) | +42.7%/yr, Sharpe 0.98, **worst fall −50%**, worst year −13% |
+| Same at 1× risk (`RISK_MULT = 1`) | +22.8%/yr, worst fall −28%, one losing year (2022: −4%, while BTC fell 64%) |
+| 2021–2026 only | 2×: +23.2%/yr, worst fall −50%; 1×: +13.9%/yr, worst fall −28% |
 | First half / second half | 2016–2020: +71%/yr; 2021–2026: +14%/yr (holding BTC+ETH: +12%/yr with a −76% fall) |
 | Other lookback periods | positive with 8 of 9 alternative lookback sets on BTC and on ETH |
 | Doubled trading costs | still positive (+14%/yr from 2021 without volatility targeting) |
-| Replay on Kalshi's own perp prices, 4 Jun – 15 Dec 2026 | $1,000 → $1,191 (+19.2%), worst fall −9.2%, including real spreads and funding |
-| Forward paper trading | started 15 Dec 2026; one row per day in `results/paper_ledger.csv` |
+| Replay on Kalshi's own perp prices, 4 Jun – 15 Dec 2026 (1×) | $1,000 → $1,191 (+19.2%), worst fall −9.2%, including real spreads and funding |
+| Forward paper trading | started 15 Dec 2026 at 1×, 2× from 16 Dec; one row per day in `results/paper_ledger.csv` |
 
 **Limits of this evidence:**
 
@@ -35,6 +38,10 @@ with half the account in each:
   earned far less than the first.
 - **Recent profits came from a falling market.** Since June, BTC fell about 29% and
   the bot was mostly short.
+- **2× risk means 2× the losses.** The backtest's worst fall was half the account,
+  and a fall like that can come in weeks. Set `RISK_MULT = 1` to go back.
+- **Kalshi's margin rules for 2× are unchecked.** Orders the account can't margin are
+  rejected; confirm the margin requirement before going live.
 - **The fee rate is unconfirmed.** Kalshi's own fee endpoint needs a logged-in key;
   check it before going live.
 - **Only forward results are untouched by hindsight.** The paper ledger is the real
@@ -156,6 +163,25 @@ What this says:
 
 The daily bot keeps the short-only behavior as an option:
 `python -m kalshi_bot trend --short-only`.
+
+### Other markets: Kalshi index/metal/energy/FX perps and stock ETFs on Alpaca (rejected)
+
+Tested Dec 2026 with rules fixed before running, daily data 2006–2026, trading at the
+next day's open. Buying and holding SPY made +10.5%/yr over the same period.
+
+| Strategy | Costs | Result 2006–2026 | 2021–2026 |
+|---|---|---|---|
+| Trend across Kalshi's index, metal, energy and FX perps (ETF prices as proxies) | 0.17%/trade | −4.6%/yr | worse |
+| Same plus 10 coins | 0.17%/trade | +0.3%/yr (+19.7% before costs) | −8.5%/yr |
+| Trend across 20 stock, bond, commodity and FX ETFs on Alpaca, 15% vol, ≤2× | 0.02%/trade, 7% margin interest | +3.8%/yr, worst fall −33% | −0.5%/yr |
+| Same at 30% vol, ≤4× | same | +0.5%/yr, worst fall −66% | −7.6%/yr |
+| Buy index dips (SPY/QQQ/IWM/DIA: RSI(2) < 10 above the 200-day average, sell above the 5-day), 1× | same | +3.0%/yr, worst fall −15% | +4.6%/yr |
+| Same, 2× | same | +5.2%/yr, worst fall −30% | +8.8%/yr |
+| Intraday momentum, SPY/QQQ last half hour | any | no edge before costs (t −1.1 / −0.7) | |
+
+Outside crypto, these markets move too little for trend signals to beat Kalshi's fees.
+Alpaca's costs are low enough, but none of the strategies beat holding SPY. Dip-buying
+is the steadiest, but it is in the market only 22% of days.
 
 ## Daily strategy research
 

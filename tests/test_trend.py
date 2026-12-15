@@ -91,16 +91,18 @@ def test_coin_weight_is_vol_scaled_capped_and_stepped():
     rng = np.random.default_rng(1)
     calm = series(100 * np.exp(np.cumsum(0.003 + rng.normal(0, 0.005, 300))))     # ~10% vol uptrend
     wild = series(100 * np.exp(np.cumsum(0.003 + rng.normal(0, 0.05, 300))))      # ~95% vol
-    assert trend.coin_weight(calm).iloc[-1] == pytest.approx(1.0)                  # capped at 1x
-    w = trend.coin_weight(wild).iloc[-1]
+    assert trend.coin_weight(calm, risk_mult=1).iloc[-1] == pytest.approx(1.0)     # capped at 1x
+    w = trend.coin_weight(wild, risk_mult=1).iloc[-1]
     assert abs(w) <= 0.6 and round(w * 10) == pytest.approx(w * 10)   # high vol -> small position
+    assert trend.coin_weight(calm, risk_mult=2).iloc[-1] == pytest.approx(2.0)     # leverage doubles it
 
 
 def test_portfolio_backtest_splits_capital_and_pays_funding():
     up = series(100 * 1.01 ** np.arange(300))
     down = series(100 * 0.99 ** np.arange(300))
     bt = trend.portfolio_backtest({"A": up, "B": down}, cost=0.0, vol_target=10.0)
-    assert bt["A"].iloc[-1] == pytest.approx(0.5) and bt["B"].iloc[-1] == pytest.approx(-0.5)
+    half = 0.5 * trend.RISK_MULT   # each coin gets half the capital, scaled by the leverage setting
+    assert bt["A"].iloc[-1] == pytest.approx(half) and bt["B"].iloc[-1] == pytest.approx(-half)
     assert bt["equity"].iloc[-1] > 1
     funded = trend.portfolio_backtest({"A": up, "B": down}, cost=0.0, vol_target=10.0,
                                       funding={"A": pd.Series(0.001, index=up.index)})

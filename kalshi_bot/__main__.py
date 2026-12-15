@@ -84,7 +84,7 @@ def cmd_trend_backtest(args) -> None:
             eq = eq[eq.index >= start]
             curves[name] = eq / eq.iloc[0]
         eq = portfolio[portfolio.index >= start]
-        curves["DAILY BOT: BTC+ETH, 30% vol"] = eq / eq.iloc[0]
+        curves[f"DAILY BOT: BTC+ETH, {trend.RISK_MULT:g}x risk"] = eq / eq.iloc[0]
         for name, eq in curves.items():
             s = trend.stats(eq)
             print(f"  {name:28}{s['cagr']:9.1%}{s['total']:10.0%}{s['vol']:8.1%}{s['sharpe']:8.2f}{s['max_dd']:9.1%}")

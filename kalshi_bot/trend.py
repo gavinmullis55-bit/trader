@@ -97,3 +97,40 @@ def plan(target_weight: float, equity: float, held: int, contract_value: float,
         reducing = held != 0 and abs(want) < abs(held)
         trades.append(Trade("bid" if diff > 0 else "ask", abs(diff), reducing))
     return trades
+
+
+# -- portfolio: the strategy the daily bot trades ---------------------------------------
+
+PORTFOLIO = ("BTC", "ETH")   # the two most liquid Kalshi perps by open interest and volume
+VOL_TARGET = 0.30            # each coin's position aims for 30% annualized volatility
+VOL_WINDOW = 30              # days of returns used to estimate volatility
+WEIGHT_STEP = 0.1            # trade in 10% steps to limit churn
+
+
+def coin_weight(closes: pd.Series, vol_target: float = VOL_TARGET) -> pd.Series:
+    """Signed fraction of this coin's capital to hold, from data up to each day's close."""
+    score = signal(closes).fillna(0.0)
+    vol = closes.pct_change().rolling(VOL_WINDOW).std() * math.sqrt(365)
+    w = (score * vol_target / vol).clip(-1, 1).fillna(0.0)
+    return (w / WEIGHT_STEP).round() * WEIGHT_STEP
+
+
+def portfolio_backtest(closes: dict[str, pd.Series], funding: dict[str, pd.Series] | None = None,
+                       cost: float = TAKER_FEE + SLIPPAGE, vol_target: float = VOL_TARGET) -> pd.DataFrame:
+    """Equal capital per coin. Weight set at day t's close earns day t+1's return, pays costs on
+    every change and pays (long) or receives (short) funding. Returns daily equity and weights."""
+    index = None
+    for c in closes.values():
+        index = c.index if index is None else index.intersection(c.index)
+    pnl = pd.Series(0.0, index=index)
+    weights = {}
+    for coin, series in closes.items():
+        cl = series.reindex(index)
+        w = coin_weight(cl, vol_target) / len(closes)
+        held = w.shift(1).fillna(0.0)
+        fund = (funding or {}).get(coin, pd.Series(dtype=float)).reindex(index).fillna(0.0)
+        pnl += held * cl.pct_change().fillna(0.0) - held * fund - w.diff().abs().fillna(w.abs()) * cost
+        weights[coin] = w
+    out = pd.DataFrame(weights)
+    out["equity"] = (1 + pnl).cumprod()
+    return out

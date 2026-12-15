@@ -71,25 +71,40 @@ def cmd_trend_backtest(args) -> None:
     funding = rates.groupby("day")["funding_rate"].sum()
     print(f"BTC daily closes {closes.index[0].date()} to {closes.index[-1].date()}; Kalshi funding from "
           f"{funding.index[0].date()} (zero assumed before); costs {trend.TAKER_FEE + trend.SLIPPAGE:.2%} per side")
+    from . import research
+    coins = {c: research.coin_closes(c, now) for c in trend.PORTFOLIO}
+    funds = {c: research.funding_by_day(public, f"KX{c}PERP", now) for c in trend.PORTFOLIO}
+    portfolio = trend.portfolio_backtest(coins, funds)["equity"]
     for start in args.starts:
-        print(f"\nFrom {start}:{'CAGR':>22}{'Total':>10}{'Vol':>8}{'Sharpe':>8}{'MaxDD':>9}")
+        print(f"\nFrom {start}:{'CAGR':>30}{'Total':>10}{'Vol':>8}{'Sharpe':>8}{'MaxDD':>9}")
         hold = closes[closes.index >= start]
         curves = {"Buy and hold BTC": hold / hold.iloc[0]}
         for mode, name in (("short", "Short or flat"), ("longshort", "Long or short")):
             eq = trend.backtest(closes, mode, funding=funding)["equity"]
             eq = eq[eq.index >= start]
             curves[name] = eq / eq.iloc[0]
+        eq = portfolio[portfolio.index >= start]
+        curves["DAILY BOT: BTC+ETH, 30% vol"] = eq / eq.iloc[0]
         for name, eq in curves.items():
             s = trend.stats(eq)
-            print(f"  {name:20}{s['cagr']:9.1%}{s['total']:10.0%}{s['vol']:8.1%}{s['sharpe']:8.2f}{s['max_dd']:9.1%}")
+            print(f"  {name:28}{s['cagr']:9.1%}{s['total']:10.0%}{s['vol']:8.1%}{s['sharpe']:8.2f}{s['max_dd']:9.1%}")
 
 
 def cmd_trend_run(args) -> None:
-    from .trend_bot import run_once
+    from .trend_bot import run_live
 
     if args.live and args.demo:
         raise SystemExit("Pick one of --demo and --live.")
-    run_once(args.mode, demo=args.demo, trade=args.live or args.demo, dry_equity=args.equity)
+    dry = None if (args.live or args.demo) else args.equity
+    run_live(demo=args.demo, short_only=args.short_only, dry_equity=dry)
+
+
+def cmd_paper(args) -> None:
+    from .trend_bot import paper_step
+
+    row = paper_step(args.start_equity)
+    print(f"Paper account: ${row['equity']:,.2f} ({row['return_since_start']:+.2%} since start); "
+          f"signal from {row['signal_date']} close; trades: {row['trades'] or 'none'}")
 
 
 def cmd_research(args) -> None:
@@ -121,13 +136,16 @@ def main() -> None:
     p.add_argument("--starts", nargs="+", default=["2016-01-01", "2021-01-01", "2026-06-03"])
     p.set_defaults(func=cmd_trend_backtest)
 
-    p = sub.add_parser("trend", help="move the Kalshi BTC perp position to today's trend target (run daily)")
-    p.add_argument("--mode", choices=["longshort", "short"], default="longshort",
-                   help="longshort: long in uptrends, short in downtrends; short: short or flat")
+    p = sub.add_parser("trend", help="the daily bot: move the BTC + ETH perp positions to today's targets")
+    p.add_argument("--short-only", action="store_true", help="never go long (backtests worse)")
     p.add_argument("--demo", action="store_true", help="Kalshi demo exchange (fake money)")
     p.add_argument("--live", action="store_true", help="real money")
     p.add_argument("--equity", type=float, default=1000.0, help="equity to assume in a dry run")
     p.set_defaults(func=cmd_trend_run)
+
+    p = sub.add_parser("paper", help="advance the paper-trading account one day on live Kalshi prices")
+    p.add_argument("--start-equity", type=float, default=1000.0)
+    p.set_defaults(func=cmd_paper)
 
     p = sub.add_parser("research", help="backtest every strategy on fresh data and write results/<date>.md")
     p.add_argument("--days-hourly", type=int, default=21)

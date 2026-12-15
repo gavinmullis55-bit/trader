@@ -1,0 +1,2 @@
+time,signal_date,equity,return_since_start,funding_paid,BTC_weight,ETH_weight,BTC_contracts,ETH_contracts,BTC_mid,ETH_mid,trades
+2026-12-15T07:58:30+00:00,2026-12-14,999.51,-0.0005,0.0,-0.4,-0.4,-45,-146,4.41175,1.3655499999999998,SELL 45 BTC @ 4.4116; SELL 146 ETH @ 1.3655

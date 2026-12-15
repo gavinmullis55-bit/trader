@@ -1,19 +1,61 @@
 # kalshi_bot
 
-A trading bot for Kalshi's Bitcoin markets, with a backtester that replays real
-recorded Kalshi quotes. It trades two series, chosen with `--market`:
+A daily trading bot for Kalshi's crypto perpetual futures, plus the research behind
+it. Several other strategies were tested and rejected (below).
 
-- `hourly` (`KXBTCD`): "Bitcoin price above $X at 3pm?", about 190 strikes every $100.
-- `15m` (`KXBTC15M`): "BTC up or down in the next 15 minutes?", one market per
-  window, struck at the opening price.
+## The daily bot: BTC + ETH trend portfolio
 
-**In its backtests this strategy loses money on both series. Do not run it with
-real money as is.**
-The numbers are below.
+`python -m kalshi_bot trend` runs once a day. It holds Kalshi's two most liquid
+perps, `KXBTCPERP` and `KXETHPERP` (by far the largest open interest and volume),
+with half the account in each:
 
-## How it works
+- **Direction:** the average sign of each coin's 20, 60 and 120-day returns, so it
+  is long in uptrends and short in downtrends.
+- **Size:** scaled so each position aims for 30% annualized volatility
+  (30-day realized), never more than 1× that coin's half of the account (no
+  leverage), in 10% steps.
+- **Orders:** immediate-or-cancel limits 0.2% through the best price; flips close
+  first with reduce-only orders. Each coin is capped at `PERP_MAX_NOTIONAL` ($1,000
+  by default).
 
-Every 15 seconds the bot:
+**Evidence, after 0.17% per trade (assumed 0.12% fee + slippage) and funding:**
+
+| Test | Result |
+|---|---|
+| Backtest 2018–2026 (Coinbase prices) | +22.8%/yr, Sharpe 0.98, worst fall −28%, one losing year (2022: −4%, while BTC fell 64%) |
+| First half / second half | 2016–2020: +71%/yr; 2021–2026: +14%/yr (holding BTC+ETH: +12%/yr with a −76% fall) |
+| Other lookback periods | positive with 8 of 9 alternative lookback sets on BTC and on ETH |
+| Doubled trading costs | still positive (+14%/yr from 2021 without volatility targeting) |
+| Replay on Kalshi's own perp prices, 4 Jun – 15 Dec 2026 | $1,000 → $1,191 (+19.2%), worst fall −9.2%, including real spreads and funding |
+| Forward paper trading | started 15 Dec 2026; one row per day in `results/paper_ledger.csv` |
+
+**Limits of this evidence:**
+
+- **It can and will lose money for months at a time.** The second half of history
+  earned far less than the first.
+- **Recent profits came from a falling market.** Since June, BTC fell about 29% and
+  the bot was mostly short.
+- **The fee rate is unconfirmed.** Kalshi's own fee endpoint needs a logged-in key;
+  check it before going live.
+- **Only forward results are untouched by hindsight.** The paper ledger is the real
+  test: give it months before trusting it with real money.
+
+```
+python -m kalshi_bot trend             # dry run: today's targets and orders, no keys needed
+python -m kalshi_bot paper             # advance the paper account one day on live Kalshi prices
+python -m kalshi_bot trend --demo      # Kalshi demo exchange, fake money
+python -m kalshi_bot trend --live      # real money (needs perps enabled on your account)
+```
+
+Run `trend` once a day shortly after 00:00 UTC, for example from cron. The scheduled
+daily task runs `paper` and `research` and commits the results.
+
+## Other strategies tested
+
+### Hourly and 15-minute BTC event contracts (rejected)
+
+`python -m kalshi_bot run` trades these markets (`--market hourly` or `--market 15m`).
+Every 15 seconds it:
 
 1. Finds the current hour's event and the strikes within $800 of BTC's price.
 2. Estimates BTC volatility from the last three hours of Coinbase one-minute prices.
@@ -27,7 +69,7 @@ Every 15 seconds the bot:
 Risk limits are in `kalshi_bot/config.py`: 10 contracts per order, 30 per market,
 $50 at risk per hour, and a stop for the rest of the UTC day after a $100 loss.
 
-## Backtest results
+#### Backtest results
 
 `python -m kalshi_bot backtest` covers 492 settled hours from 24 Nov to 15 Dec 2026:
 8,092 markets and 481,218 market-minutes of Kalshi best bid/ask, scored against the
@@ -57,7 +99,7 @@ they're too efficient for this approach to beat after fees. Making money here wo
 need something the market doesn't already have: faster data, a better volatility
 forecast, or earning the spread as a market maker instead of paying it.
 
-## 15-minute backtest
+#### 15-minute backtest
 
 `python -m kalshi_bot backtest --market 15m --days 58` covers 5,504 settled windows
 from 18 Oct to 15 Dec 2026.
@@ -73,23 +115,16 @@ fees, the realistic version is about breakeven and the instant version makes abo
 +1.4¢ per contract. Kalshi's fee then takes that away. Trading the same contracts
 through Coinbase adds a broker fee on top of Kalshi's.
 
-## Perps trend bot (shorting BTC)
+### Single-coin BTC perp trend, including short-only (superseded)
 
 Kalshi also lists perpetual futures, so you can short BTC directly with
-`KXBTCPERP` (one contract is 0.0001 BTC). `python -m kalshi_bot trend` runs a
-daily trend-following rule on it.
+`KXBTCPERP` (one contract is 0.0001 BTC). The first version ran a single-coin
+trend rule on it. The BTC + ETH portfolio above replaces it.
 
 **The rule.** It averages the direction of BTC's 20, 60 and 120-day returns, a
 standard time-series-momentum signal. I chose it before testing and haven't fitted
-it to the results. There are two modes:
-
-- `--mode short` is short when the trend is down and flat otherwise.
-- `--mode longshort` (the default) is long in uptrends and short in downtrends.
-
-**Size and orders.** The position is at most 1× the account's equity, so there is
-no leverage, and it is capped at $1,000 of BTC by `PERP_MAX_NOTIONAL` in
-`config.py`. Orders are immediate-or-cancel limits 0.2% through the best price, and
-closing orders are reduce-only.
+it to the results. It was tested in two modes: short when the trend is down and flat
+otherwise, or long in uptrends and short in downtrends. Each held at most 1× equity.
 
 **Backtest.** `python -m kalshi_bot trend-backtest` uses Coinbase BTC daily closes
 and Kalshi's real funding since the 3 June 2026 launch (assumed zero before). It
@@ -119,14 +154,8 @@ What this says:
 - Perps on production are rolling out to members gradually; `GET /margin/enabled`
   tells you whether your account has them.
 
-**Running it.** Run it once a day shortly after 00:00 UTC, for example from cron:
-
-```
-python -m kalshi_bot trend                  # dry run: prints today's target and orders
-python -m kalshi_bot trend --demo           # demo exchange (KXBTCPERP1), fake money
-python -m kalshi_bot trend --live           # real money
-python -m kalshi_bot trend --mode short     # short-or-flat instead
-```
+The daily bot keeps the short-only behavior as an option:
+`python -m kalshi_bot trend --short-only`.
 
 ## Daily strategy research
 
@@ -158,14 +187,16 @@ python -m kalshi_bot run               # dry run on live prices: prints trades, 
 python -m kalshi_bot run --market 15m  # same for the 15-minute markets
 ```
 
-Trading needs an API key. On Kalshi go to Account & security → API Keys, create a
-key, and save the private key file. Then:
+Trading (the `trend` bot or the event-contract `run` bot) needs an API key. On
+Kalshi go to Account & security → API Keys, create a key, and save the private key
+file. Then:
 
 ```
 export KALSHI_API_KEY_ID=...
 export KALSHI_PRIVATE_KEY_PATH=~/kalshi-key.pem
 python -m kalshi_bot run --demo        # Kalshi's demo exchange, fake money (needs demo keys from demo.kalshi.co)
 python -m kalshi_bot run --live        # real money
+python -m kalshi_bot trend --demo      # the daily perps bot on the demo exchange
 ```
 
 Every signal is appended to `logs/trades.csv`.
@@ -178,4 +209,6 @@ Every signal is appended to `logs/trades.csv`.
 - `kalshi_bot/bot.py`: live loop and risk limits
 - `kalshi_bot/history.py`, `kalshi_bot/backtest.py`: historical data and simulation
 - `kalshi_bot/perps.py`: perpetual futures (margin) API client
-- `kalshi_bot/trend.py`, `kalshi_bot/trend_bot.py`: trend signal, backtest, order planning and the daily run
+- `kalshi_bot/trend.py`: trend signal, volatility targeting, backtests and order planning
+- `kalshi_bot/trend_bot.py`: the daily bot (live and dry run) and the paper account
+- `kalshi_bot/research.py`: the daily strategy research report

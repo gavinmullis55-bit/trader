@@ -92,6 +92,14 @@ def cmd_trend_run(args) -> None:
     run_once(args.mode, demo=args.demo, trade=args.live or args.demo, dry_equity=args.equity)
 
 
+def cmd_research(args) -> None:
+    from . import research
+
+    path = research.run(args.days_hourly, args.days_15m)
+    print(path.read_text())
+    print(f"Saved {path}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="kalshi_bot", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -120,6 +128,11 @@ def main() -> None:
     p.add_argument("--live", action="store_true", help="real money")
     p.add_argument("--equity", type=float, default=1000.0, help="equity to assume in a dry run")
     p.set_defaults(func=cmd_trend_run)
+
+    p = sub.add_parser("research", help="backtest every strategy on fresh data and write results/<date>.md")
+    p.add_argument("--days-hourly", type=int, default=21)
+    p.add_argument("--days-15m", type=int, default=58)
+    p.set_defaults(func=cmd_research)
 
     args = parser.parse_args()
     args.func(args)

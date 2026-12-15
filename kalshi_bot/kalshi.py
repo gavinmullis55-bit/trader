@@ -60,7 +60,7 @@ class Kalshi:
         return {"KALSHI-ACCESS-KEY": self.key_id, "KALSHI-ACCESS-TIMESTAMP": ts,
                 "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sig).decode()}
 
-    def request(self, method: str, path: str, params=None, json=None, retries: int = 12):
+    def request(self, method: str, path: str, params=None, json=None, retries: int = 16):
         delay = 0.5
         for attempt in range(retries):
             resp = self.session.request(method, self.base_url + path, params=params, json=json,
@@ -69,7 +69,7 @@ class Kalshi:
                 if attempt == retries - 1:
                     break
                 time.sleep(delay)
-                delay = min(delay * 2, 10)
+                delay = min(delay * 2, 30)
                 continue
             if not resp.ok:
                 raise KalshiError(f"{method} {path} -> {resp.status_code}: {resp.text[:500]}")

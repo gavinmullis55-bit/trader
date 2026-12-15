@@ -97,14 +97,19 @@ def load_15m(days: int, end: datetime | None = None) -> tuple[pd.DataFrame, pd.S
     cache = json.loads(path.read_text()) if path.exists() else {}
 
     markets, cursor = [], None
-    while True:
-        page = client.series_markets(spec["series"], "settled", cursor=cursor,
-                                     min_close_ts=int(start.timestamp()))
-        markets += [m for m in page["markets"] if m.get("expiration_value") not in (None, "")]
-        cursor = page.get("cursor")
-        if not cursor or not page["markets"]:
-            break
-        time.sleep(0.3)
+    try:
+        while True:
+            page = client.series_markets(spec["series"], "settled", cursor=cursor,
+                                         min_close_ts=int(start.timestamp()))
+            markets += [m for m in page["markets"] if m.get("expiration_value") not in (None, "")]
+            cursor = page.get("cursor")
+            if not cursor or not page["markets"]:
+                break
+            time.sleep(0.3)
+    except KalshiError as exc:
+        print(f"  market listing failed ({exc}); using cached windows only", file=sys.stderr)
+        markets = [{"ticker": t, "close_time": r["close"]} for t, r in cache.items()
+                   if pd.Timestamp(r["close"]) >= start]
     markets = sorted({m["ticker"]: m for m in markets}.values(), key=lambda m: m["close_time"])
     todo = [m for m in markets if m["ticker"] not in cache]
     print(f"{len(markets)} settled {spec['series']} markets, {len(todo)} to download", file=sys.stderr)
@@ -169,7 +174,15 @@ def load(days: int, end: datetime | None = None) -> tuple[pd.DataFrame, pd.Serie
     start = end - pd.Timedelta(days=days)
     btc = btc_minutes(start - pd.Timedelta(minutes=config.VOL_LOOKBACK_MIN + 60), end)
     client = Kalshi()
-    events = settled_events(client, start, end)
+    try:
+        events = settled_events(client, start, end)
+    except KalshiError as exc:
+        print(f"  event listing failed ({exc}); using cached events only", file=sys.stderr)
+        events = []
+        for f in sorted((CACHE / "events").glob("*.json")):
+            close = pd.Timestamp(json.loads(f.read_text())["close"])
+            if start <= close < end:
+                events.append({"event": f.stem, "close": close})
     print(f"{len(events)} settled {config.MARKETS["hourly"]["series"]} events", file=sys.stderr)
     rows = []
     for i, e in enumerate(events):

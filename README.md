@@ -128,6 +128,25 @@ python -m kalshi_bot trend --live           # real money
 python -m kalshi_bot trend --mode short     # short-or-flat instead
 ```
 
+## Daily strategy research
+
+`python -m kalshi_bot research` refreshes the data and backtests a fixed slate of
+strategies:
+
+- favorite and longshot price bands on the hourly and 15-minute BTC markets
+- the volatility model
+- trend rules on six coins' perps, plus an equal-weight basket of them
+- BTC funding carry: short only while funding is positive
+
+It writes `results/<date>.md`, copies it to `results/latest.md`, and appends to
+`results/history.csv`, so a result can be watched across many days instead of
+trusted after one. A scheduled task runs it daily and commits the report.
+
+The favorite/longshot rows test the bias that Bürgi, Deng and Whelan found in
+Kalshi transaction data ("Makers and Takers: The Economics of the Kalshi Prediction
+Market", 2025): cheap contracts lose heavily, while expensive ones earn slightly
+positive returns.
+
 ## Usage
 
 ```

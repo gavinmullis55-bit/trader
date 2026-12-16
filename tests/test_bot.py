@@ -140,3 +140,28 @@ def test_simulate_window_follows_market_spec():
     p = backtest.Params(contracts=1, max_per_market=999, min_left=spec["min_left"], max_left=spec["max_left"])
     fills = backtest.simulate(hour, p)
     assert fills["minutes_left"].min() >= 1 and fills["minutes_left"].max() <= 14
+
+
+def test_dropped_connection_retries_reads_but_never_orders(monkeypatch):
+    import requests
+    from kalshi_bot import kalshi
+    monkeypatch.setattr(kalshi.time, "sleep", lambda s: None)
+    client = kalshi.Kalshi("https://example.invalid/trade-api/v2")
+    calls = []
+
+    class Ok:
+        status_code, ok, content = 200, True, b"{}"
+        def json(self): return {"fine": True}
+
+    def flaky(method, url, **kw):
+        calls.append(method)
+        if len(calls) == 1:
+            raise requests.ConnectionError("proxy dropped it")
+        return Ok()
+    monkeypatch.setattr(client.session, "request", flaky)
+    assert client.get("/markets") == {"fine": True} and calls == ["GET", "GET"]
+
+    calls.clear()
+    with pytest.raises(kalshi.KalshiError):
+        client.request("POST", "/portfolio/events/orders", json={})
+    assert calls == ["POST"]   # not resent

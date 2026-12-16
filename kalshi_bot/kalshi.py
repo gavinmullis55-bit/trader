@@ -63,8 +63,16 @@ class Kalshi:
     def request(self, method: str, path: str, params=None, json=None, retries: int = 16):
         delay = 0.5
         for attempt in range(retries):
-            resp = self.session.request(method, self.base_url + path, params=params, json=json,
-                                        headers=self._headers(method, path), timeout=30)
+            try:
+                resp = self.session.request(method, self.base_url + path, params=params, json=json,
+                                            headers=self._headers(method, path), timeout=30)
+            except requests.RequestException as e:
+                # A dropped connection is retried for reads only: resending an order could fill twice.
+                if method != "GET" or attempt == retries - 1:
+                    raise KalshiError(f"{method} {path} -> {type(e).__name__}: {e}") from e
+                time.sleep(delay)
+                delay = min(delay * 2, 30)
+                continue
             if resp.status_code == 429 or resp.status_code >= 500:
                 if attempt == retries - 1:
                     break

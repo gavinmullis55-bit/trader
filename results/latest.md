@@ -8,24 +8,24 @@ contracts; 0.17% per trade (assumed 0.12% fee + slippage) on perps.
 
 | Market | Strategy | Trades | Avg price | Win rate | P&L per contract | Return on cost | t | Last 7 days |
 |---|---|---|---|---|---|---|---|---|
-| hourly | favorite 80-90c, 30m before close | 735 | 0.85 | 83% | -2.6¢ | -3.1% | -2.0 | -2.6¢ |
-| hourly | favorite 90-95c, 30m before close | 614 | 0.92 | 93% | -0.2¢ | -0.3% | -0.2 | -0.0¢ |
-| hourly | favorite 95-99c, 30m before close | 1,211 | 0.97 | 97% | -0.4¢ | -0.4% | -0.7 | -0.4¢ |
-| hourly | longshot 1-10c, 30m before close | 5,110 | 0.03 | 2% | -0.9¢ | -36.1% | -3.2 ❌ | -1.1¢ |
-| hourly | favorite 80-90c, 10m before close | 345 | 0.85 | 84% | -1.9¢ | -2.3% | -1.0 | -4.9¢ |
-| hourly | favorite 90-95c, 10m before close | 315 | 0.92 | 94% | +0.9¢ | +1.0% | +0.7 | -1.3¢ |
-| hourly | favorite 95-99c, 10m before close | 583 | 0.97 | 97% | -0.5¢ | -0.5% | -0.7 | -3.6¢ |
-| hourly | longshot 1-10c, 10m before close | 6,172 | 0.02 | 1% | -1.1¢ | -66.6% | -8.7 ❌ | -0.8¢ |
-| hourly | volatility model, 1 min delay | 64,171 | 0.31 | 30% | -2.3¢ | -7.4% | -2.4 ❌ | -2.1¢ |
-| 15m | favorite 80-90c, 10m before close | 908 | 0.84 | 82% | -3.1¢ | -3.7% | -2.5 ❌ | -4.1¢ |
-| 15m | favorite 90-95c, 10m before close | 356 | 0.92 | 94% | +2.1¢ | +2.3% | +1.7 | +3.3¢ |
-| 15m | favorite 95-99c, 10m before close | 91 | 0.96 | 99% | +2.2¢ | +2.3% | +2.0 ✅ | +3.5¢ |
-| 15m | longshot 1-10c, 10m before close | 365 | 0.07 | 4% | -3.1¢ | -45.7% | -3.0 ❌ | -5.0¢ |
-| 15m | favorite 80-90c, 3m before close | 650 | 0.85 | 84% | -2.3¢ | -2.7% | -1.6 | +5.4¢ |
-| 15m | favorite 90-95c, 3m before close | 670 | 0.92 | 94% | +1.2¢ | +1.3% | +1.3 | -1.7¢ |
-| 15m | favorite 95-99c, 3m before close | 1,096 | 0.97 | 97% | -0.7¢ | -0.7% | -1.4 | -0.9¢ |
-| 15m | longshot 1-10c, 3m before close | 1,798 | 0.04 | 4% | -0.8¢ | -18.6% | -1.7 | +0.5¢ |
-| 15m | volatility model, 1 min delay | 131,520 | 0.36 | 35% | -2.5¢ | -6.9% | -3.8 ❌ | -3.4¢ |
+| hourly | favorite 80-90c, 30m before close | 797 | 0.85 | 83% | -2.2¢ | -2.6% | -1.7 | +0.4¢ |
+| hourly | favorite 90-95c, 30m before close | 663 | 0.92 | 92% | -0.3¢ | -0.3% | -0.3 | +0.7¢ |
+| hourly | favorite 95-99c, 30m before close | 1,326 | 0.97 | 97% | -0.6¢ | -0.6% | -1.0 | -0.7¢ |
+| hourly | longshot 1-10c, 30m before close | 5,725 | 0.03 | 2% | -0.8¢ | -32.1% | -2.9 ❌ | -0.9¢ |
+| hourly | favorite 80-90c, 10m before close | 369 | 0.85 | 83% | -2.5¢ | -3.0% | -1.3 | -4.5¢ |
+| hourly | favorite 90-95c, 10m before close | 346 | 0.92 | 93% | +0.6¢ | +0.6% | +0.5 | -3.0¢ |
+| hourly | favorite 95-99c, 10m before close | 629 | 0.97 | 97% | -0.5¢ | -0.6% | -0.7 | -1.5¢ |
+| hourly | longshot 1-10c, 10m before close | 6,873 | 0.02 | 1% | -1.1¢ | -66.1% | -9.0 ❌ | -0.9¢ |
+| hourly | volatility model, 1 min delay | 70,649 | 0.31 | 30% | -2.8¢ | -8.8% | -3.0 ❌ | -3.2¢ |
+| 15m | favorite 80-90c, 10m before close | 1,016 | 0.84 | 82% | -2.9¢ | -3.5% | -2.5 ❌ | -4.1¢ |
+| 15m | favorite 90-95c, 10m before close | 400 | 0.92 | 94% | +1.9¢ | +2.1% | +1.6 | +3.3¢ |
+| 15m | favorite 95-99c, 10m before close | 93 | 0.96 | 99% | +2.2¢ | +2.3% | +2.1 ✅ | +3.5¢ |
+| 15m | longshot 1-10c, 10m before close | 404 | 0.07 | 4% | -3.3¢ | -48.4% | -3.4 ❌ | -5.0¢ |
+| 15m | favorite 80-90c, 3m before close | 726 | 0.85 | 83% | -2.7¢ | -3.1% | -1.9 | +5.4¢ |
+| 15m | favorite 90-95c, 3m before close | 755 | 0.92 | 94% | +0.7¢ | +0.7% | +0.8 | -1.7¢ |
+| 15m | favorite 95-99c, 3m before close | 1,223 | 0.97 | 97% | -0.6¢ | -0.6% | -1.3 | -0.9¢ |
+| 15m | longshot 1-10c, 3m before close | 2,008 | 0.04 | 4% | -0.7¢ | -18.2% | -1.8 | +0.5¢ |
+| 15m | volatility model, 1 min delay | 146,880 | 0.36 | 35% | -2.2¢ | -6.1% | -3.6 ❌ | -3.4¢ |
 
 ## Perpetual futures (daily signal, 1x exposure)
 
